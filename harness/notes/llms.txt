@@ -1,0 +1,4 @@
+# My notes
+
+- [Repositories](repos.md): the repositories I work in, how they relate, where their issues go, and which have a project entry
+- [Cloud sessions](cloud-sessions.md): loading this harness in a Claude Code cloud session, repositories attached later, durable state, saving changes to the harness

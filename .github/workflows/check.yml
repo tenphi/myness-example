@@ -1,0 +1,23 @@
+name: check
+
+on:
+  push:
+    # The state branch holds the store's data, not the harness.
+    branches-ignore: [state]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate the harness
+        run: npx -y @harnesspm/cli@latest check harness
+      - name: Test the scripts
+        run: python3 -m unittest discover -s tests -v

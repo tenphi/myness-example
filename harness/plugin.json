@@ -1,0 +1,25 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "my",
+  "description": "My personal agent harness: how I work, as rules, skills, scripts and notes",
+  "extensions": {
+    "dev.harnesspm": {
+      "docs": "./notes",
+      "scripts": {
+        "store": {
+          "file": "./dev.harnesspm/scripts/store.py",
+          "description": "My durable keyed store on this harness's state branch: get, put, rm, ls, history and diff of a key, pull/push a namespace folder, lock",
+          "usage": "get|put|rm|ls|history|diff|pull|push|lock|unlock|status <namespace> [key] [options] (see --help)",
+          "answers": [
+            1,
+            75
+          ],
+          "allow": true
+        }
+      },
+      "projects": {
+        "github.com/your-name/example-app": "./projects/example-app"
+      }
+    }
+  }
+}
