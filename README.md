@@ -10,7 +10,7 @@ Your harness is a git repository you own. Agents read it in every session and im
 | --- | --- |
 | [`harness/plugin.json`](harness/plugin.json) | The manifest: the harness's name (`my`), its scripts, its notes, and its project entries |
 | [`harness/dev.harnesspm/rules/`](harness/dev.harnesspm/rules) | Rules for every repository: `workflow` (always on, a sample of habits worth writing down) and `store` (on demand) |
-| [`harness/skills/`](harness/skills) | Skills for every repository: `my-handoff` saves where a task stands, so another session on any machine can pick it up |
+| [`harness/skills/`](harness/skills) | Skills for every repository: `my-handoff` saves where a task stands under an ID, so another session on any machine continues it with `my-takeover` |
 | [`harness/dev.harnesspm/scripts/`](harness/dev.harnesspm/scripts) | `store`: a durable keyed store on the `state` branch, with history, diffs and locks (`npx -y @harnesspm/cli run my:store -- --help`) |
 | [`harness/notes/`](harness/notes) | Notes agents read on demand: your repositories, cloud sessions |
 | [`harness/projects/example-app/`](harness/projects/example-app) | A project entry: rules for one repository only, matched by its `origin` remote |

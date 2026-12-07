@@ -23,7 +23,7 @@ It arrives after the harness was applied, so it has no project entry yet. Run `c
 
 ## Durable state
 
-A container loses its local files when it ends. Skills that remember things keep them in `my:store` (`my:rules/store`), on this harness's `state` branch, which every session reaches through the attached clone. Unfinished work gets a handoff (the `my-handoff` skill) before the session ends.
+A container loses its local files when it ends. Skills that remember things keep them in `my:store` (`my:rules/store`), on this harness's `state` branch, which every session reaches through the attached clone. Unfinished work gets a handoff before the session ends: `my-handoff` saves it under an ID, and `my-takeover` continues it in another session.
 
 ## Save changes from a session
 

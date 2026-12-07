@@ -8,7 +8,7 @@ These rules are mine, on top of each repository's own. An on-demand rule's path 
 
 ## Hand off unfinished work
 
-Before a cloud session ends with work left, or when I say "continue later", save a handoff with the `my-handoff` skill: the container is discarded, and the next session may run on another machine.
+Before a cloud session ends with work left, or when I say "continue later", save a handoff with the `my-handoff` skill: the container is discarded, and the next session, maybe on another machine, continues it with `my-takeover` and the handoff's ID.
 
 ## Push with a lease, never around a hook
 
