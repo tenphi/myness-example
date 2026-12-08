@@ -1,6 +1,8 @@
 ---
 name: load-harness
 description: Load my personal agent harness into this Claude Code cloud session — attach its repository, clone it and apply it with harnesspm in every attached repository. Use when the user says "load my harness", "load harness", or starts a cloud session that should follow their personal rules and skills.
+metadata:
+  version: "1.0.0"
 ---
 
 # Load my harness in a cloud session
@@ -15,4 +17,4 @@ Run this once per session, early. It is the only copy of these steps outside the
 4. **A repository attached later:** `cd /home/user && npx -y @harnesspm/cli@latest sync` gives it its project entry.
 5. **Report** in two lines: what was loaded, and what was held back. Hooks and permissions stay pending, because an agent cannot grant itself permissions; the rules and skills still work. The environment's setup script grants them (the harness's `harness/notes/cloud-sessions.md`).
 
-Improvements to the harness are edits in `/home/user/REPO`, saved the way its `AGENTS.md` says. Push before the session ends: the container is discarded later.
+To change the harness, follow its `my-improve` skill (`my-skill` for a skill): it edits `/home/user/REPO` and pushes to `main`. Push before the session ends: the container is discarded later.
