@@ -21,3 +21,8 @@ jobs:
         run: npx -y @harnesspm/cli@latest check harness
       - name: Test the scripts
         run: python3 -m unittest discover -s tests -v
+      - name: Test the skills' scripts
+        run: |
+          for tests in harness/skills/*/tests harness/projects/*/skills/*/tests; do
+            if [ -d "$tests" ]; then python3 -m unittest discover -s "$tests" -v || exit 1; fi
+          done

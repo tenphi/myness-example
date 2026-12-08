@@ -10,17 +10,18 @@ Your harness is a git repository you own. Agents read it in every session and im
 | --- | --- |
 | [`harness/plugin.json`](harness/plugin.json) | The manifest: the harness's name (`my`), its scripts, its notes, and its project entries |
 | [`harness/dev.harnesspm/rules/`](harness/dev.harnesspm/rules) | Rules for every repository: `workflow` (always on, a sample of habits worth writing down) and `store` (on demand) |
-| [`harness/skills/`](harness/skills) | Skills for every repository: `my-handoff` saves where a task stands under an ID, so another session on any machine continues it with `my-takeover`; `my-improve` turns feedback into a change to this harness, and `my-skill` adds or changes a skill |
+| [`harness/skills/`](harness/skills) | Skills for every repository: `my-handoff` saves where a task stands under an ID, so another session on any machine continues it with `my-takeover`; `my-improve` turns feedback into a change to this harness, and `my-skill` adds or changes a skill; `my-sync-upstream` brings what is new in this starter into your copy |
 | [`harness/dev.harnesspm/scripts/`](harness/dev.harnesspm/scripts) | `store`: a durable keyed store on the `state` branch, with history, diffs and locks (`npx -y @harnesspm/cli run my:store -- --help`) |
 | [`harness/notes/`](harness/notes) | Notes agents read on demand: your repositories, cloud sessions |
 | [`harness/projects/example-app/`](harness/projects/example-app) | A project entry: rules for one repository only, matched by its `origin` remote |
 | [`AGENTS.md`](AGENTS.md) | How an agent changes and saves this harness |
 | [`bootstrap/load-harness/`](bootstrap/load-harness) | A claude.ai skill that loads the harness in a Claude Code cloud session |
-| [`tests/`](tests), [`.github/workflows/`](.github/workflows) | Tests for the scripts, and CI that runs them with `harnesspm check` |
+| [`tests/`](tests), [`.github/workflows/`](.github/workflows) | Tests for the scripts (a skill's own are in its folder), and CI that runs them with `harnesspm check` |
+| [`.upstream.json`](.upstream.json) | The starter your harness came from, and the starter commit it last synced with |
 
 ## Make it yours
 
-1. **Copy it** into a new **private** repository (GitHub's "Use this template", or clone and push). It will hold how you work, and its `state` branch your skills' data.
+1. **Copy it** into a new **private** repository (GitHub's "Use this template", or clone and push). It will hold how you work, and its `state` branch your skills' data. Keep `.upstream.json`: it says where your harness came from, so you can sync with it later.
 2. **Write how you work** in [`workflow.md`](harness/dev.harnesspm/rules/workflow.md). Its rules are examples: keep what fits, delete the rest, add yours. Keep it short: it is in every session's context.
 3. **List your repositories** in [`repos.md`](harness/notes/repos.md). Replace the `example-app` entry with one for a repository of yours (folder and `projects` in `plugin.json`), or delete both.
 4. **Fill in the bootstrap skill** for cloud sessions: replace `OWNER` and `REPO` in [`bootstrap/load-harness/SKILL.md`](bootstrap/load-harness/SKILL.md).
@@ -45,10 +46,16 @@ Tell an agent what it should do differently, in any session. The always-on rule 
 
 To add a unit by hand, start from a template: `npx -y @harnesspm/cli new rule|skill|script|hook|agent|mcp <name>`.
 
+## Stay up to date
+
+This starter keeps growing: new skills, better rules, fixed scripts. To bring them into your copy, say "sync with upstream" in a session. The [`my-sync-upstream`](harness/skills/my-sync-upstream/SKILL.md) skill compares each file with the starter version you started from: it takes the starter's changes to files you never changed, merges the ones you both changed, leaves what you made your own (your repositories, project entries, harness name, and the units you removed), and asks you before it decides anything else. `.upstream.json` records the starter commit you last synced with, in the same commit as the synced files.
+
+Copied the starter before it had this skill? Tell an agent: "Sync my harness with github.com/tenphi/myness-example: follow `harness/skills/my-sync-upstream/SKILL.md` from there".
+
 ## Practices built in
 
 - **Feedback changes the harness, not the repository.** One always-on line routes "remember this" to the `my-improve` skill, which says how to find the governing text, pick the right lever and save the change.
 - **Little always-on text, details on demand.** `workflow.md` holds short lines that point at on-demand rules, skills and notes, because always-on text costs context in every session.
 - **Data lives on its own branch.** The store keeps skills' state on the `state` branch of this same repository: every machine and cloud session reaches it through the clone, every write is a commit (so history and diffs come free), and `main` stays clean. One namespace per skill, locks when only one session may write, no secrets, nothing large.
-- **Scripts for mechanical work, with tests.** A check or a sequence of commands goes into a script declared in `plugin.json`, so it runs the same way every time; `tests/` and CI keep it working.
+- **Scripts for mechanical work, with tests.** A check or a sequence of commands goes into a script, declared in `plugin.json` or kept in the skill that runs it, so it runs the same way every time; tests and CI keep it working.
 - **Rules for one repository stay with that repository.** A project entry applies only where its `origin` remote matches, so other repositories never pay for its context.

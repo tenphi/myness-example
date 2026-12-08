@@ -8,11 +8,12 @@ My personal agent harness. harnesspm adds it on top of every repository I work i
 | --- | --- | --- |
 | `harness/plugin.json` | The manifest: the harness's name (`my`, the prefix of every unit ID), its scripts, its notes folder, and which repository gets which project entry | harnesspm |
 | `harness/dev.harnesspm/rules/` | Rules for every repository. No frontmatter: always on. `description` only: on demand. Rules for one repository go in its project entry. | Every session |
-| `harness/skills/` | Skills for every repository, one folder each, named `my-<name>` | Every session |
+| `harness/skills/` | Skills for every repository, one folder each, named `my-<name>`, with the skill's own `scripts/` and `tests/` when it has any | Every session |
 | `harness/dev.harnesspm/scripts/` | Scripts that `npx -y @harnesspm/cli run my:<name>` runs, declared in `plugin.json`: `store` | Every session |
 | `harness/notes/` | Reference notes, read on demand, indexed in `llms.txt` | Every session |
 | `harness/projects/<name>/` | A project entry: rules and skills for one repository, matched by its `origin` remote in `plugin.json`. Same layout as `harness/`. | Sessions in that repository |
 | `tests/` | Tests for the scripts in `harness/dev.harnesspm/scripts/` | Nobody: they don't ship |
+| `.upstream.json` | The starter this harness was copied from, and the starter commit it last synced with. The `my-sync-upstream` skill writes it. | Nobody |
 | `README.md`, `bootstrap/`, `.github/` | For people: installing, the claude.ai skill that loads the harness in a cloud session, and CI | Nobody |
 
 In the harness and in each entry, `skills/` is the Agent Plugins standard part, and `dev.harnesspm/` holds harnesspm's own kinds: rules, scripts and hooks.
