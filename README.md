@@ -10,7 +10,7 @@ Your harness is a git repository you own. Agents read it in every session and im
 | --- | --- |
 | [`harness/plugin.json`](harness/plugin.json) | The manifest: the harness's name (`my`), its scripts, its notes, and its project entries |
 | [`harness/dev.harnesspm/rules/`](harness/dev.harnesspm/rules) | Rules for every repository: `workflow` (always on, a sample of habits worth writing down) and `store` (on demand) |
-| [`harness/skills/`](harness/skills) | Skills for every repository: `my-handoff` saves where a task stands under an ID, so another session on any machine continues it with `my-takeover` |
+| [`harness/skills/`](harness/skills) | Skills for every repository: `my-handoff` saves where a task stands under an ID, so another session on any machine continues it with `my-takeover`; `my-improve` turns feedback into a change to this harness, and `my-skill` adds or changes a skill |
 | [`harness/dev.harnesspm/scripts/`](harness/dev.harnesspm/scripts) | `store`: a durable keyed store on the `state` branch, with history, diffs and locks (`npx -y @harnesspm/cli run my:store -- --help`) |
 | [`harness/notes/`](harness/notes) | Notes agents read on demand: your repositories, cloud sessions |
 | [`harness/projects/example-app/`](harness/projects/example-app) | A project entry: rules for one repository only, matched by its `origin` remote |
@@ -41,13 +41,13 @@ harnesspm keeps one working copy in `~/.harnesspm/harnesses/`, and installs a se
 
 ## Change it
 
-Tell an agent what it should do differently. The always-on rule sends it here: it edits this repository the way [`AGENTS.md`](AGENTS.md) says, checks it with `npx -y @harnesspm/cli check harness`, and pushes to `main`. `npx -y @harnesspm/cli update` brings the change to a machine; the next session start does it by itself.
+Tell an agent what it should do differently, in any session. The always-on rule sends it to the [`my-improve`](harness/skills/my-improve/SKILL.md) skill: it edits this repository, checks it with `npx -y @harnesspm/cli check harness`, and pushes to `main`. To add or change a skill, say so: [`my-skill`](harness/skills/my-skill/SKILL.md) adds the steps particular to skills. `npx -y @harnesspm/cli update` brings the change to a machine; the next session start does it by itself.
 
 To add a unit by hand, start from a template: `npx -y @harnesspm/cli new rule|skill|script|hook|agent|mcp <name>`.
 
 ## Practices built in
 
-- **Feedback changes the harness, not the repository.** One always-on line routes "remember this" to `AGENTS.md`, which says how to find the governing text, pick the right lever and save the change.
+- **Feedback changes the harness, not the repository.** One always-on line routes "remember this" to the `my-improve` skill, which says how to find the governing text, pick the right lever and save the change.
 - **Little always-on text, details on demand.** `workflow.md` holds short lines that point at on-demand rules, skills and notes, because always-on text costs context in every session.
 - **Data lives on its own branch.** The store keeps skills' state on the `state` branch of this same repository: every machine and cloud session reaches it through the clone, every write is a commit (so history and diffs come free), and `main` stays clean. One namespace per skill, locks when only one session may write, no secrets, nothing large.
 - **Scripts for mechanical work, with tests.** A check or a sequence of commands goes into a script declared in `plugin.json`, so it runs the same way every time; `tests/` and CI keep it working.

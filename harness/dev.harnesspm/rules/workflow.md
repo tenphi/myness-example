@@ -22,4 +22,4 @@ Never print a credential or write one into a tracked file, a message or a comman
 
 ## Feedback changes this harness
 
-When I say how you should behave next time ("remember this", "don't do X again"), change this harness, not the repository you work in: `npx -y @harnesspm/cli why <ID>` finds the source, and this harness's `AGENTS.md` says how to change and save it. Feedback about one repository goes into its project entry (`harness/projects/<name>/`).
+When I say how you should behave next time ("remember this", "don't do X again") or mention an improvement to how you work, change this harness, not the repository you work in: follow the `my-improve` skill, and `my-skill` to add or change a skill.

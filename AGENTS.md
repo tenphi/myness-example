@@ -23,22 +23,7 @@ In the harness and in each entry, `skills/` is the Agent Plugins standard part, 
 
 The user's feedback on how an agent behaves ("remember this", "next time do X", "that was slow") is a change to this repository, not to the repository the session works in.
 
-1. **Restate the feedback as behavior**: what an agent should do differently, when, and how you will know it worked. If it could mean two different changes, ask which.
-2. **Find what governs it now.** `grep -rn -i "<terms>" harness`. Explain why the current text produced what the user saw: a missing rule, an ambiguous one, two that contradict, or one that sits where the agent does not read it at that step.
-3. **Choose the lever.**
-   - **A script** when the behavior is mechanical: a check, a sequence of commands, a classification. Prose gets skipped; a script runs the same way every time. Keep a one-line pointer to it in a rule.
-   - **A note** in `harness/notes/` when it is reference material an agent looks up (facts, tables, how something works), not something to do. List it in `llms.txt`.
-   - **A rule** when it needs judgment. Put it where an agent reads it at the moment it matters: the skill step it applies to, or an on-demand rule named by an always-on line.
-   - **A skill** when it is a workflow of several steps that the user asks for by name or situation. Name it in an always-on rule when it must run in a situation.
-   - **A deletion** when stale or contradicting text caused it. One canonical statement, linked from elsewhere, beats copies that drift.
-   - **Always-on text costs context in every session.** Keep `rules/workflow.md` and each entry's always-on rule to short lines that point at on-demand rules.
-   - **A repository's own rules belong to it.** When the fix belongs in a repository for its whole team, say so and propose the change there.
-4. **Make the change.** Short imperative rules, the reason after the rule, one paragraph per line (no hard wraps). No machine paths: find a repository by its `origin` remote (in a cloud session, `/home/user/<repo>`), or take a path as an option. When you change a skill's behavior, bump its `metadata.version` (minor for new behavior, patch for a fix). A new unit starts from a template: `npx -y @harnesspm/cli new <kind> <name>` in this repository, or with `--to my` from another one (`--to my --entry` for that repository's project entry).
-5. **Check it.**
-   - `npx -y @harnesspm/cli@latest check harness` (it validates the project entries too)
-   - `python3 -m unittest discover -s tests`, and `bash -n` on changed shell scripts
-   - Reread each edited rule as the agent at the step where it applies. Grep for the text it replaces, so nothing still says the old thing.
-6. **Save it**, then run `npx -y @harnesspm/cli update` so this machine's outputs pick it up. A running session keeps its loaded rules: tell the user which sessions to reload.
+Follow the [`my-improve`](harness/skills/my-improve/SKILL.md) skill, also when you edit this repository directly: restate the feedback as behavior, find what governs it now, choose the lever and where it goes, make the change, check it, save it. For a skill, [`my-skill`](harness/skills/my-skill/SKILL.md) adds the steps particular to skills.
 
 ## Save changes
 
