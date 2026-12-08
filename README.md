@@ -48,7 +48,7 @@ To add a unit by hand, start from a template: `npx -y @harnesspm/cli new rule|sk
 
 ## Stay up to date
 
-This starter keeps growing: new skills, better rules, fixed scripts. To bring them into your copy, say "sync with upstream" in a session. The [`my-sync-upstream`](harness/skills/my-sync-upstream/SKILL.md) skill compares each file with the starter version you started from: it takes the starter's changes to files you never changed, merges the ones you both changed, leaves what you made your own (your repositories, project entries, harness name, and the units you removed), and asks you before it decides anything else. `.upstream.json` records the starter commit you last synced with, in the same commit as the synced files.
+This starter keeps growing: new skills, better rules, fixed scripts. To bring them into your copy, say "sync with upstream" in a session. The [`my-sync-upstream`](harness/skills/my-sync-upstream/SKILL.md) skill compares each file with the starter version you started from: it takes the starter's changes to files you never changed, merges the ones you both changed, leaves what you made your own (your repositories, project entries, harness name, and the units you removed), and asks you before it decides anything else. `.upstream.json` records the starter commit you last synced with, in the same commit as the synced files. There you can also list files that are yours alone under `own` (a README you rewrote), so syncs leave them, and map a starter file you keep at another path under `paths`, so syncs merge into it.
 
 Copied the starter before it had this skill? Tell an agent: "Sync my harness with github.com/tenphi/myness-example: follow `harness/skills/my-sync-upstream/SKILL.md` from there".
 

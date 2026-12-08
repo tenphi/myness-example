@@ -2,7 +2,7 @@
 name: my-sync-upstream
 description: Sync this harness with the upstream starter it was copied from (tenphi/myness-example, unless .upstream.json names another), so new skills, rules, scripts, notes and generic instructions reach the user's copy without overwriting what they made their own. A script plans the sync by comparing each file three ways against the last synced upstream commit, the user picks what to take, the script applies it, and the agent resolves conflicts, checks and saves. Use when the user says "sync with upstream", "sync my harness", "update from the starter", "pull upstream changes", "what's new upstream", "what's new in myness-example", "get the new skills" or "is my harness up to date". Not for `harnesspm update`, which only brings this harness's own newest commits to a machine.
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Sync upstream
@@ -13,7 +13,7 @@ This harness started as a copy of a starter: its upstream, `tenphi/myness-exampl
 
 **Input.** Nothing, or what to take ("only the new skills") or leave out. Another upstream: its URL with `--upstream`, which the sync records in `.upstream.json`.
 
-**Writes.** Files in the harness's clone and its `.upstream.json`, committed and pushed to `main` the way its `AGENTS.md` says. Never the upstream repository, never the `state` branch, and never what is the user's own: `harness/notes/repos.md`, `harness/projects/`, and the `name`, `description` and `projects` in `harness/plugin.json`.
+**Writes.** Files in the harness's clone and its `.upstream.json`, committed and pushed to `main` the way its `AGENTS.md` says. Never the upstream repository, never the `state` branch, and never what is the user's own: `harness/notes/repos.md`, `harness/projects/`, what `.upstream.json` lists under `own`, and the `name`, `description` and `projects` in `harness/plugin.json`.
 
 ## 0. Setup
 
@@ -60,6 +60,9 @@ Ask once, with a multiple-choice question where the agent has a tool for it (`As
 - **`differs`:** compare the two versions with the user, and take one or combine them.
 - **`manifest` conflicts:** the script kept the user's value. Port the upstream's change by hand where the user agrees.
 - **Mentions of what is not here:** synced text may name a unit this harness lacks (one the user removed, or declined in step 3). Remove the mention, or offer to take the unit after all.
+- **A `missing` file that this harness keeps at another path** (a bootstrap skill under its own name): with the user's OK, map it in `paths` in `.upstream.json` (`{"bootstrap/load-harness": "bootstrap/load-myness"}`, a file or a folder), so later syncs merge into it. Port this sync's change by hand.
+- **A file the user rewrote for their own harness, which conflicts on every sync** (a README about their harness, not the starter): with their OK, list it under `own` in `.upstream.json`, so later syncs leave it alone. Resolve this sync's conflict by keeping theirs.
+- **Lists that name units:** each unit that came in goes into the lists that name its kind (`README.md`, `AGENTS.md`, the notes), as `my-skill` step 6 says, also in files the sync left alone.
 - **`workflow.md` changed:** it is always on. Reread the result as an agent that loads it in every session, and keep it short.
 
 ## 6. Check

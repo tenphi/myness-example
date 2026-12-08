@@ -33,6 +33,10 @@ A renamed harness (`name` in harness/plugin.json other than the upstream's) gets
 mapped to its name: `my:` IDs, and `my-` skill names when its skills carry its own prefix. Files in a `tests/`
 folder move with their skill, but keep their text: their names are test data.
 
+.upstream.json may also hold `own`: more files or folders that are this harness's alone, which the sync leaves
+like repos.md (a README rewritten for this harness). And `paths`: upstream files or folders mapped to where this
+harness keeps them, such as {"bootstrap/load-harness": "bootstrap/load-myness"}; the longest match wins.
+
 Exit codes: 0 done, 1 failed or refused, 3 applied with conflict, kept, differs or manifest conflicts to decide.
 """
 import argparse
@@ -48,7 +52,7 @@ DEFAULT_URL = 'https://github.com/tenphi/myness-example'
 DEFAULT_BRANCH = 'main'
 MARKER = '.upstream.json'
 MANIFEST = 'harness/plugin.json'
-OWNED = ('harness/notes/repos.md', 'harness/projects/', MARKER)
+OWNED = ('harness/notes/repos.md', 'harness/projects', MARKER)
 PROTECTED = {('name',), ('description',), ('extensions', 'dev.harnesspm', 'projects')}
 NOTES = {
     'harness/dev.harnesspm/rules/workflow.md': 'always on: reread the result as an agent that loads it in every session',
@@ -196,12 +200,29 @@ def disk_skill_names(root):
     return names
 
 
-def owned(path):
-    return any(path == entry or (entry.endswith('/') and path.startswith(entry)) for entry in OWNED)
+def under(path, entries):
+    """Whether a path is one of the entries, or inside one of them as a folder."""
+    return any(path == entry or path.startswith(entry + '/') for entry in entries)
 
 
-def skipped(path, skips):
-    return any(path == skip or path.startswith(skip + '/') for skip in skips)
+def local_paths(marker):
+    """`own` and `paths` from .upstream.json, checked: what this harness owns, and where it keeps upstream files."""
+    own, paths = marker.get('own') or [], marker.get('paths') or {}
+    if not isinstance(own, list) or not all(isinstance(entry, str) and entry.strip('/') for entry in own):
+        raise SyncError(f'{MARKER}: `own` must be a list of paths')
+    if not isinstance(paths, dict) or not all(isinstance(value, str) and key.strip('/') and value.strip('/')
+                                                for key, value in paths.items()):
+        raise SyncError(f'{MARKER}: `paths` must map upstream paths to paths in this harness')
+    moved = sorted(((key.strip('/'), value.strip('/')) for key, value in paths.items()), key=lambda pair: -len(pair[0]))
+    return [entry.strip('/') for entry in own], moved
+
+
+def relocate(path, moved, names):
+    """Where this harness keeps an upstream path: `paths` from .upstream.json first, else the name mapping."""
+    for theirs, ours in moved:
+        if under(path, [theirs]):
+            return ours + path[len(theirs):]
+    return names.path(path)
 
 
 def unshallow(git, notes):
@@ -397,6 +418,7 @@ def classify(item, b, u, y, context):
 def build_plan(root, args):
     git = Git(root)
     marker = read_marker(root)
+    own, moved = local_paths(marker)
     url = args.upstream or marker.get('url') or DEFAULT_URL
     branch = args.branch or marker.get('branch') or DEFAULT_BRANCH
     notes = []
@@ -416,10 +438,10 @@ def build_plan(root, args):
     upstream_names = Names(theirs, ours, their_skills, our_skills)
     base_names = upstream_names if base_theirs == theirs else Names(base_theirs, ours, their_skills, our_skills)
 
-    base_by_path = {base_names.path(path): path for path in base_tree}
-    upstream_by_path = {upstream_names.path(path): path for path in upstream_tree}
+    base_by_path = {relocate(path, moved, base_names): path for path in base_tree}
+    upstream_by_path = {relocate(path, moved, upstream_names): path for path in upstream_tree}
     renamed = moves(git, base, upstream) if base else {}
-    moved_to = {base_names.path(old): upstream_names.path(new) for old, new in renamed.items()}
+    moved_to = {relocate(old, moved, base_names): relocate(new, moved, upstream_names) for old, new in renamed.items()}
     context = {'root': root, 'base': base, 'base_paths': set(base_by_path), 'moved_to': moved_to,
                'moved_from': {new: old for old, new in moved_to.items()}}
 
@@ -445,14 +467,14 @@ def build_plan(root, args):
         if b == u or u == y:
             unchanged += 1
             continue
-        if owned(item['upstream_path']) or owned(path):
+        if under(item['upstream_path'], OWNED) or under(path, OWNED + tuple(own)):
             items.append({**item, 'action': 'skip', 'reason': 'yours to own'})
             continue
         context.update(base_mode=base_entry and base_entry[0], upstream_mode=upstream_entry and upstream_entry[0])
         if not classify(item, b, u, y, context):
             unchanged += 1
             continue
-        if skipped(path, args.skip) or skipped(item['upstream_path'], args.skip):
+        if under(path, args.skip) or under(item['upstream_path'], args.skip):
             item = {'path': path, 'upstream_path': item['upstream_path'], 'action': 'skip', 'reason': 'left out with --skip'}
         if path in NOTES and item['action'] in APPLIED + DECIDE:
             item['note'] = NOTES[path]

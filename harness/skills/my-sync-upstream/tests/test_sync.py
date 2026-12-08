@@ -231,6 +231,29 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(json.loads(self.read(mine, '.upstream.json')),
                          {'url': str(self.upstream), 'branch': 'main', 'commit': v2})
 
+    def test_own_and_paths_in_the_marker_keep_files_yours_or_elsewhere(self):
+        mine = self.template_copy()
+        marker = {'url': str(self.upstream), 'branch': 'main', 'commit': self.v1,
+                  'own': ['README.md'], 'paths': {'harness/skills/my-handoff/': 'bootstrap/handoff/'}}
+        self.commit(mine, {'harness/skills/my-handoff/SKILL.md': None,
+                           'bootstrap/handoff/SKILL.md': HANDOFF.replace('# Handoff', '# My handoff'),
+                           '.upstream.json': json.dumps(marker) + '\n'}, 'my own README; the handoff skill lives elsewhere')
+        v2 = self.commit(self.upstream, {'README.md': '# Starter v2\n', 'harness/skills/my-handoff/SKILL.md': HANDOFF + 'More.\n'}, 'v2')
+        data, actions = self.plan(mine)
+        self.assertEqual(actions, {'bootstrap/handoff/SKILL.md': 'merge', 'README.md': 'skip'})
+        self.assertEqual([item['upstream_path'] for item in data['items']], ['harness/skills/my-handoff/SKILL.md', 'README.md'])
+        self.assertEqual(self.sync(mine, 'apply').returncode, 0)
+        self.assertEqual(self.read(mine, 'bootstrap/handoff/SKILL.md'), HANDOFF.replace('# Handoff', '# My handoff') + 'More.\n')
+        self.assertEqual(self.read(mine, 'README.md'), '# Starter\n')
+        self.assertEqual(json.loads(self.read(mine, '.upstream.json')), {**marker, 'commit': v2})
+
+    def test_a_bad_marker_is_refused(self):
+        mine = self.template_copy()
+        self.commit(mine, {'.upstream.json': json.dumps({'url': str(self.upstream), 'own': 'README.md'})}, 'bad')
+        result = self.sync(mine, 'plan')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('`own` must be a list', result.stderr)
+
     def test_apply_refuses_uncommitted_changes(self):
         mine = self.template_copy()
         (mine / 'README.md').write_text('dirty\n')
