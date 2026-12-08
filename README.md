@@ -15,7 +15,7 @@ Your harness is a git repository you own. Agents read it in every session and im
 | [`harness/notes/`](harness/notes) | Notes agents read on demand: your repositories, cloud sessions |
 | [`harness/projects/example-app/`](harness/projects/example-app) | A project entry: rules for one repository only, matched by its `origin` remote |
 | [`AGENTS.md`](AGENTS.md) | How an agent changes and saves this harness |
-| [`bootstrap/load-harness/`](bootstrap/load-harness) | A claude.ai skill that loads the harness in a Claude Code cloud session |
+| [`bootstrap/load-harness/`](bootstrap/load-harness) | A fallback for Claude Code cloud sessions without the setup script: a claude.ai skill that loads the harness from inside a session |
 | [`tests/`](tests), [`.github/workflows/`](.github/workflows) | Tests for the scripts (a skill's own are in its folder), and CI that runs them with `harnesspm check` |
 | [`.upstream.json`](.upstream.json) | The starter your harness came from, and the starter commit it last synced with |
 
@@ -24,9 +24,8 @@ Your harness is a git repository you own. Agents read it in every session and im
 1. **Copy it** into a new **private** repository (GitHub's "Use this template", or clone and push). It will hold how you work, and its `state` branch your skills' data. Keep `.upstream.json`: it says where your harness came from, so you can sync with it later.
 2. **Write how you work** in [`workflow.md`](harness/dev.harnesspm/rules/workflow.md). Its rules are examples: keep what fits, delete the rest, add yours. Keep it short: it is in every session's context.
 3. **List your repositories** in [`repos.md`](harness/notes/repos.md). Replace the `example-app` entry with one for a repository of yours (folder and `projects` in `plugin.json`), or delete both.
-4. **Fill in the bootstrap skill** for cloud sessions: replace `OWNER` and `REPO` in [`bootstrap/load-harness/SKILL.md`](bootstrap/load-harness/SKILL.md).
-5. **Name it** (optional): the harness is called `my`, the prefix of every unit ID (`my:rules/workflow`, `my:store`, the `my-handoff` skill). To pick your own, ask an agent: "rename this harness to `alex`". It changes `name` in `plugin.json` and every `my:` and `my-` ID; the store script reads the name by itself.
-6. **Check it:** `npx -y @harnesspm/cli check harness` and `python3 -m unittest discover -s tests`. Commit and push.
+4. **Name it** (optional): the harness is called `my`, the prefix of every unit ID (`my:rules/workflow`, `my:store`, the `my-handoff` skill). To pick your own, ask an agent: "rename this harness to `alex`". It changes `name` in `plugin.json` and every `my:` and `my-` ID; the store script reads the name by itself.
+5. **Check it:** `npx -y @harnesspm/cli check harness` and `python3 -m unittest discover -s tests`. Commit and push.
 
 ## Install
 
@@ -38,7 +37,9 @@ npx -y @harnesspm/cli add github:<you>/<your-harness>
 
 harnesspm keeps one working copy in `~/.harnesspm/harnesses/`, and installs a session-start hook that fetches its newest commits. Agents edit and push from that copy (`npx -y @harnesspm/cli why <ID>` names the file), and an update never overwrites unpushed work.
 
-**Claude Code cloud session:** attach the harness's repository to the environment and add one line to its setup script, or upload the `load-harness` skill to claude.ai and say "load my harness" in a session. Details: [`harness/notes/cloud-sessions.md`](harness/notes/cloud-sessions.md).
+**Claude Code cloud session:** attach the harness's repository to the environment, next to the repositories you work in, and add one line to its setup script ([`harness/notes/cloud-sessions.md`](harness/notes/cloud-sessions.md)). The setup script runs as you, before the agent starts, so the harness's hooks work from the first turn, and no skill is needed.
+
+For an environment without that line, the [`load-harness`](bootstrap/load-harness/SKILL.md) skill loads the harness from inside a session: replace `OWNER` and `REPO` in it, upload it to claude.ai, and say "load my harness". Rules and skills apply at once, but hooks and permissions wait for a person, because an agent cannot grant itself permissions.
 
 ## Change it
 
