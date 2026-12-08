@@ -2,7 +2,7 @@
 name: my-sync-upstream
 description: Sync this harness with the upstream starter it was copied from (tenphi/myness-example, unless .upstream.json names another), so new skills, rules, scripts, notes and generic instructions reach the user's copy without overwriting what they made their own. A script plans the sync by comparing each file three ways against the last synced upstream commit, the user picks what to take, the script applies it, and the agent resolves conflicts, checks and saves. Use when the user says "sync with upstream", "sync my harness", "update from the starter", "pull upstream changes", "what's new upstream", "what's new in myness-example", "get the new skills" or "is my harness up to date". Not for `harnesspm update`, which only brings this harness's own newest commits to a machine.
 metadata:
-  version: "1.1.0"
+  version: "1.1.1"
 ---
 
 # Sync upstream
@@ -20,7 +20,7 @@ This harness started as a copy of a starter: its upstream, `tenphi/myness-exampl
 - **The clone:** find it and start from the newest `main` as `my-improve` step 0 says. Its working tree must be clean: `apply` refuses uncommitted changes. Changes that are not yours: stop and tell the user.
 - **The script:** `<skill>/scripts/sync.py`, where `<skill>` is this skill's folder (`harness/skills/my-sync-upstream` in the clone). Run it with `python3` from the clone. `--help` explains every action and option.
 - **The harness has no copy of this skill yet** (it was copied before the starter had it): clone the upstream into a temporary folder (`git clone --depth 1 https://github.com/tenphi/myness-example <tmp>/upstream`) and follow this skill from there, running `python3 <tmp>/upstream/harness/skills/my-sync-upstream/scripts/sync.py <command> --harness <clone>`. The sync adds the skill itself.
-- **The fetch fails:** a private upstream needs access in this session (in a cloud session, attach its repository). Otherwise stop and tell the user what failed.
+- **The fetch fails:** a cloud session reaches GitHub through a proxy, which may refuse a repository the session did not attach, public or not. Attach the upstream for reading (`add_repo` with its owner and name, read access) and run the plan again. A private upstream needs that access in any session. Otherwise stop and tell the user what failed.
 
 ## 1. Plan
 
