@@ -24,8 +24,9 @@ description: My durable store (my:store) — what to keep there, namespaces and 
 
 ## Writing safely
 
-- Each `put` or `rm` is one commit and push (1–2 s). For many keys, write a folder and `push <ns> <dir>`: one commit.
-- Writers of different keys never conflict. When only one session may write a namespace at a time, take `lock <ns>` first and release it (`push --release`, or `unlock`). A lock expires after 3 hours.
+- Each `put` or `rm` is one commit and push (1–2 s). For many keys, `pull <ns> <dir>`, change that folder and `push <ns> <dir>`: one commit. `push` makes the namespace equal to the folder, so a key missing there is deleted: it refuses a folder that was not pulled.
+- Writers of different keys never conflict. When only one session may write a namespace at a time, take `lock <ns>` first and release it (`push --release`, or `unlock`). A lock expires after 3 hours, or `--hours <n>`.
+- **A lock belongs to its session,** also after a cloud container is replaced: `lock` again renews it. `lock --steal` takes a live lock from another session, so only when I say so.
 
 ## Never
 
