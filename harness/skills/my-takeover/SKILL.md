@@ -2,7 +2,7 @@
 name: my-takeover
 description: Take over a task or project that another session handed off with the `my-handoff` skill. Reads its note by ID, claims it, checks it against the current state of its branches, PRs and issues, and continues from its next step. Without an ID, lists the open handoffs to pick from. Use when the user says "take over", "takeover", "take over handoff <id>", "continue <id>", "pick up where the other session left off", "pick up where we left off" or "what was I doing".
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Takeover
@@ -13,6 +13,7 @@ Continue a task that another session handed off with `my-handoff`. Its note is i
 
 - **With an ID:** normalize it the way `my-handoff` does (lowercase, each run of other characters as one `-`), then read it: `get handoff <id>.md`. Exit 1 means there is no such handoff: list them as below, and show the user the closest IDs.
 - **Without an ID:** fetch every note in one call, `pull handoff <an empty temporary folder>`, and read each note's title and its **Saved** and **Status** lines. Take the only open one that matches what the user said or this session's repositories. Otherwise list them, newest first (ID, title, saved, status), and ask which. When there are none, say so and stop.
+- **The user names a factory:** start its own skill (`my-<name>-factory`), which goes on from the store, and stop here.
 
 ## 2. Claim it
 

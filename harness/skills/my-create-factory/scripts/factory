@@ -1,0 +1,262 @@
+#!/usr/bin/env python3
+"""factory: a factory's tasks, from found to done.
+
+    factory board <dir> [--found FILE] [--page FILE]    say what needs work, then list every open task
+    factory set <dir> <id> [key=value ...]              add a task, move it, or note that you looked at it
+    factory close <dir> <id> done|skipped "<why>" [key=value ...]    take it off the list
+
+<dir> is the factory's folder: its store namespace, pulled. The script reads config.json (`stages`, `slots`) and
+session.json (`status`), and keeps tasks/<key>.json, one file per open task, and closed.json. It never reaches the
+network: the session pulls and pushes the folder, and reads the source.
+
+--found: the tasks the source lists now, best first: [{"id", "title", "url", "updatedAt", "what"}, ...].
+         `updatedAt` is optional; without it a change in the source can't be seen.
+--page:  write the dashboard's `page/board` document to FILE.
+
+The first line of the board is the answer to "is there anything to do":
+    WORK: <reasons>    go on
+    QUIET              nothing: end the wake
+    PAUSED, STOPPED    start nothing
+The reasons, which also mark the tasks below:
+    NEW       in the source, never looked at, or changed after it was closed (BACK)
+    CHANGED   the source changed it after your last look
+    GONE      the source no longer lists it, and its stage doesn't say `"unlisted": true`
+    LATE      no move and no look for the `days` of its stage (factory 2, others 5; a task that waits for you is never late)
+    READY     waits for a free slot, and one is free
+
+A stage is {"id", "label", "by": "factory" | "you" | "others", "days", "unlisted"}: `by` is who it waits for. A task in
+a `factory` stage takes one of the `slots`; tasks with the same `session` share one. The stage `ready` is always there.
+`set` stamps `since` when the stage changes, and `seen` each time: run it after your own last write to the source, or
+that write comes back as CHANGED. `key=` removes a field. A value that is a JSON list or object, or true or false, is
+stored as that; any other is text.
+
+config.json may also hold `first`: the ids the user wants before all others.
+
+Exit codes: 0 done, 2 a file or an argument is wrong: never act on a partial board.
+"""
+import argparse
+import datetime as dt
+import json
+from pathlib import Path
+import re
+import sys
+
+READY = {'id': 'ready', 'label': 'Up next', 'by': 'queue'}
+NEW = {'id': 'new', 'label': 'New', 'by': 'queue'}
+WHO = ('factory', 'you', 'others')
+DAYS = {'factory': 2, 'others': 5}
+KEEP_DAYS = 180   # a closed task is forgotten after this, so a skipped one is judged again
+SHOWN = 20        # new tasks printed; the page gets PAGE_NEW
+PAGE_NEW = 100
+PAGE_CLOSED_DAYS = 30
+
+
+class Wrong(Exception):
+    pass
+
+
+def now():
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def stamp(moment):
+    return moment.isoformat(timespec='seconds').replace('+00:00', 'Z')
+
+
+def moment(value):
+    parsed = dt.datetime.fromisoformat(value.replace('Z', '+00:00'))
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=dt.timezone.utc)
+
+
+def load(path, default=None):
+    if default is not None and not path.exists():
+        return default
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError) as error:
+        raise Wrong(f'{path.name}: {error}')
+
+
+def save(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + '\n')
+
+
+def task_file(root, task_id):
+    key = re.sub(r'[^A-Za-z0-9._@+-]+', '-', task_id).strip('.-')
+    if not key:
+        raise Wrong(f'bad task id {task_id!r}')
+    path = root / 'tasks' / f'{key}.json'
+    if path.exists() and load(path)['id'] != task_id:
+        raise Wrong(f'{task_id!r} and {load(path)["id"]!r} would share the file {path.name}: give one another id')
+    return path
+
+
+def read_stages(config):
+    stages = [READY]
+    for stage in config.get('stages') or []:
+        if stage.get('by') not in WHO:
+            raise Wrong(f'config.json: stage {stage.get("id")!r} needs "by": one of {", ".join(WHO)}')
+        if stage.get('id') in {None, NEW['id'], *(known['id'] for known in stages)}:
+            raise Wrong(f'config.json: stage id {stage.get("id")!r} is missing, taken or used twice')
+        stages.append({'label': stage['id'], **stage})
+    if len(stages) == 1:
+        raise Wrong('config.json has no `stages`')
+    return stages
+
+
+def parse(pairs):
+    fields = {}
+    for pair in pairs:
+        key, equals, value = pair.partition('=')
+        if not equals or not key or key == 'id':
+            raise Wrong(f'{pair!r} is not key=value')
+        try:
+            decoded = json.loads(value)
+        except ValueError:
+            decoded = value
+        fields[key] = decoded if isinstance(decoded, (list, dict, bool)) else value   # a title of "2026" stays text
+    return fields
+
+
+def set_task(root, task_id, fields, at):
+    stages = {stage['id'] for stage in read_stages(load(root / 'config.json'))}
+    path = task_file(root, task_id)
+    task = load(path) if path.exists() else {'id': task_id, 'added': stamp(at)}
+    before = task.get('stage')
+    task.update(fields)
+    task = {key: value for key, value in task.items() if value != ''}
+    if task.get('stage') not in stages:
+        raise Wrong(f'{task_id}: stage {task.get("stage")!r} is not one of {", ".join(sorted(stages))}')
+    if not task.get('title'):
+        raise Wrong(f'{task_id}: a new task needs a title')
+    if task['stage'] != before:
+        task['since'] = stamp(at)
+    task['seen'] = stamp(at)
+    save(path, task)
+    return task
+
+
+def close_task(root, task_id, result, why, fields, at):
+    path = task_file(root, task_id)
+    task = {**(load(path) if path.exists() else {}), **fields}
+    old = at - dt.timedelta(days=KEEP_DAYS)
+    closed = {key: value for key, value in load(root / 'closed.json', {}).items() if moment(value['at']) > old}
+    closed[task_id] = {'at': stamp(at), 'result': result, 'why': why, 'title': task.get('title', task_id),
+                       **({'url': task['url']} if task.get('url') else {}),
+                       **({'added': task['added']} if task.get('added') else {})}
+    save(root / 'closed.json', closed)
+    path.unlink(missing_ok=True)
+
+
+def build(root, found, at):
+    config = load(root / 'config.json')
+    stages = read_stages(config)
+    by_id = {stage['id']: stage for stage in stages}
+    status = load(root / 'session.json', {}).get('status', 'running')
+    closed = load(root / 'closed.json', {})
+    listed = {task['id']: task for task in found or []}
+    tasks = [load(path) for path in sorted((root / 'tasks').glob('*.json'))]
+    for task in tasks:
+        stage = by_id.get(task.get('stage'))
+        if not stage:
+            raise Wrong(f'{task.get("id")}: stage {task.get("stage")!r} is not in config.json')
+        limit = stage.get('days', DAYS.get(stage['by']))
+        days = lambda key: (at - moment(task[key])).total_seconds() / 86400
+        task['age'] = days('since')
+        task['over'] = bool(limit) and task['age'] > limit
+        source = listed.get(task['id'])
+        task['marks'] = [mark for mark, holds in (
+            ('LATE', limit and stage['by'] != 'you' and days('seen') > limit),
+            ('CHANGED', source and source.get('updatedAt') and moment(source['updatedAt']) > moment(task['seen'])),
+            ('GONE', found is not None and not source and not stage.get('unlisted'))) if holds]
+    order = [stage['id'] for stage in stages]
+    place = {task_id: index for index, task_id in enumerate(listed)}   # ready tasks keep the source's order
+    front = {task_id: index for index, task_id in enumerate(config.get('first') or [])}
+    rank = lambda task_id, age: (front.get(task_id, len(front)), place.get(task_id, len(place)), -age)
+    tasks.sort(key=lambda task: (order.index(task['stage']), *(rank(task['id'], task['age']) if task['stage'] == 'ready' else (-task['age'],))))
+
+    known = {task['id'] for task in tasks}
+    new = []
+    for task in listed.values():
+        was = closed.get(task['id'])
+        if task['id'] in known or (was and not (task.get('updatedAt') and moment(task['updatedAt']) > moment(was['at']))):
+            continue
+        new.append({**task, 'marks': ['BACK'] if was else []})
+    new.sort(key=lambda task: rank(task['id'], 0))
+
+    busy = {task.get('session') or task['id'] for task in tasks if by_id[task['stage']]['by'] == 'factory'}
+    slots = config.get('slots', 1)
+    free = max(0, slots - len(busy))
+    ready = sum(task['stage'] == 'ready' for task in tasks)
+    count = lambda mark: sum(mark in task['marks'] for task in tasks)
+    reasons = [f'{number} {word}' for number, word in (
+        (len(new), 'new'), (count('CHANGED'), 'changed'), (count('GONE'), 'gone'), (count('LATE'), 'late'),
+        (ready if free else 0, 'ready')) if number]
+    return {'at': at, 'status': status, 'stages': stages, 'tasks': tasks, 'new': new, 'closed': closed,
+            'slots': slots, 'free': free, 'reasons': reasons}
+
+
+def text(board):
+    head = board['status'].upper() if board['status'] in ('paused', 'stopped') else \
+        f'WORK: {", ".join(board["reasons"])}' if board['reasons'] else 'QUIET'
+    lines = [f'{head} · {board["free"]} of {board["slots"]} slots free']
+    for stage in [*board['stages'][1:], READY]:
+        rows = [task for task in board['tasks'] if task['stage'] == stage['id']]
+        if rows:
+            lines.append(f'\n{stage["id"]} · {stage["label"]} · waits for {stage["by"]} ({len(rows)})')
+        for task in rows:
+            parts = [task['id'], task['title'][:90], ' '.join([f'{task["age"]:.0f}d', *task['marks']]),
+                     task.get('what'), task.get('note'), task.get('session')]
+            lines.append('  ' + ' · '.join(str(part) for part in parts if part))
+    if board['new']:
+        lines.append(f'\nnew ({len(board["new"])})')
+        lines += ['  ' + ' · '.join(filter(None, [task['id'], task.get('title', '')[:90], *task['marks'], task.get('what')]))
+                  for task in board['new'][:SHOWN]]
+        if len(board['new']) > SHOWN:
+            lines.append(f'  … and {len(board["new"]) - SHOWN} more')
+    return '\n'.join(lines)
+
+
+def page(board):
+    recent = board['at'] - dt.timedelta(days=PAGE_CLOSED_DAYS)
+    show = lambda task, keys: {key: task[key] for key in keys if task.get(key)}
+    closed = [{'id': task_id, **show(task, ('title', 'url', 'at', 'result', 'why'))}
+              for task_id, task in board['closed'].items() if moment(task['at']) > recent]
+    return {'at': stamp(board['at']),
+            'stages': [{key: stage[key] for key in ('id', 'label', 'by')} for stage in [NEW, *board['stages']]],
+            'tasks': [show(task, ('id', 'title', 'url', 'stage', 'since', 'what', 'links', 'over')) for task in board['tasks']]
+                     + [{**show(task, ('id', 'title', 'url', 'what')), 'stage': 'new'} for task in board['new'][:PAGE_NEW]],
+            'moreNew': max(0, len(board['new']) - PAGE_NEW),
+            'closed': sorted(closed, key=lambda task: task['at'], reverse=True)}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest='command', required=True)
+    p = sub.add_parser('board'); p.add_argument('dir', type=Path)
+    p.add_argument('--found', type=Path); p.add_argument('--page', type=Path)
+    p = sub.add_parser('set'); p.add_argument('dir', type=Path); p.add_argument('id'); p.add_argument('fields', nargs='*')
+    p = sub.add_parser('close'); p.add_argument('dir', type=Path); p.add_argument('id')
+    p.add_argument('result', choices=('done', 'skipped')); p.add_argument('why'); p.add_argument('fields', nargs='*')
+    args = parser.parse_args(argv)
+    try:
+        if args.command == 'set':
+            task = set_task(args.dir, args.id, parse(args.fields), now())
+            print(f'{task["id"]}: {task["stage"]} since {task["since"]}')
+        elif args.command == 'close':
+            close_task(args.dir, args.id, args.result, args.why, parse(args.fields), now())
+            print(f'{args.id}: {args.result}')
+        else:
+            board = build(args.dir, load(args.found) if args.found else None, now())
+            if args.page:
+                save(args.page, page(board))
+            print(text(board))
+    except (Wrong, OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        print(f'factory: {error if isinstance(error, Wrong) else f"{type(error).__name__}: {error}"}', file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

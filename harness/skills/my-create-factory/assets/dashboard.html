@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Factory</title>
+<meta name="claude:search" content="The dashboard of a factory: one long-lived agent session that moves tasks from found to done. Decision cards ask one question each, with options, the recommended one first, and sometimes a draft to edit before it is sent. Notifications say what the factory found or decided itself. Panels around them show the tasks by stage, numbers, charts, tables and what was finished. Also called an approval inbox, review queue or status board.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<!-- The words, the panels and their places come from the database: references/dashboard.md has the shapes. Nothing here names one factory. -->
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #101917);
+  --ink: light-dark(#12211e, #e6eeeb);
+  --soft: light-dark(#55645f, #9bb0a9);
+  --line: light-dark(#d8e0dd, #2a3a36);
+  --fill: light-dark(#f1f5f3, #182522);
+  --head: light-dark(#00463c, #00352d);
+  --signal: #e6f5c8;
+  --link: light-dark(#00614f, #7fd0bd);
+  --main: light-dark(#00463c, #d3eca4);
+  --on-main: light-dark(#fff, #12211e);
+  --alert: light-dark(#b3341d, #ff8f7a);
+  --s0: light-dark(#00806b, #1fa88f);
+  --s1: light-dark(#f47230, #e76624);
+  --s2: light-dark(#257de0, #338ced);
+}
+:root[data-theme=light] { color-scheme: light }
+:root[data-theme=dark] { color-scheme: dark }
+* { box-sizing: border-box; min-width: 0 }
+[hidden] { display: none !important }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 Inter, system-ui, sans-serif; overflow-x: clip }
+h1, h2, h3 { font-family: "Inter Tight", Inter, system-ui, sans-serif; line-height: 1.2; margin: 0; overflow-wrap: anywhere; text-wrap: balance }
+p { margin: 0; overflow-wrap: anywhere }
+a { color: var(--link); text-underline-offset: 3px }
+code { font: .92em ui-monospace, monospace; overflow-wrap: anywhere }
+small { font-size: 14px; color: var(--soft) }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px }
+button { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 8px; min-height: 44px; padding: 8px 16px; cursor: pointer }
+button:hover { background: var(--fill) }
+button:disabled { opacity: .5; cursor: default }
+button.main { background: var(--main); border-color: var(--main); color: var(--on-main) }
+button.main:hover { filter: brightness(1.12) }
+button.plain { border-color: transparent; color: var(--soft); padding-inline: 8px; margin-inline-start: -8px }
+textarea { display: block; width: 100%; min-height: 76px; field-sizing: content; resize: vertical; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px }
+
+header { background: var(--head); color: #fff; padding: 28px max(16px, calc((100vw - 1240px) / 2 + 16px)) 26px }
+header p { color: #cfe0db; font-size: 15px }
+header h1 { font-size: clamp(30px, 5vw, 44px); line-height: 1.05; margin-block: 6px 10px }
+header a { color: var(--signal) }
+header strong { color: #ffb3a3; font-weight: 600 }
+
+main { max-width: 1240px; margin: auto; padding: 24px 16px 72px; display: grid; gap: 32px 48px; grid-template-columns: minmax(0, 1fr) }
+@media (min-width: 1040px) {
+  main.two { grid-template-columns: minmax(0, 1fr) 420px }
+  #top, #bottom { grid-column: 1 / -1 }
+}
+main > div:empty { display: none }
+.zone { display: grid; gap: 32px; align-content: start }
+section > h2 { font-size: 20px; margin-bottom: 4px }
+#notes, #sent, #main { margin-top: 28px }
+.about { font-size: 14px; color: var(--soft); margin-bottom: 8px }
+
+article { border: 1px solid var(--line); border-radius: 12px; padding: 18px clamp(16px, 3vw, 24px) 12px; margin-bottom: 14px; scroll-margin-top: 16px }
+article h3 { font-size: 21px; margin: 4px 0 8px }
+article.note { background: var(--fill) }
+article.note h3 { font-size: 17px }
+article > div > p { max-width: 68ch; margin-bottom: 8px }
+.label { font-size: 14px; color: var(--soft); overflow-wrap: anywhere }
+.label b { color: var(--alert); font-weight: 600 }
+.draft { margin-block: 12px; font-size: 14px; color: var(--soft); display: block }
+.draft textarea { margin-top: 4px; font-size: 16px; color: var(--ink); background: var(--fill) }
+.options { display: grid; gap: 8px; margin-block: 14px 8px }
+.options button { text-align: start; padding: 10px 16px }
+.options b { font-weight: 600 }
+.options span { display: block; font-size: 15px; color: var(--soft) }
+.options .main span { color: inherit; opacity: .85 }
+.row { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; margin-block: 8px }
+.check { display: flex; gap: 10px; align-items: center; min-height: 44px; font-size: 15px; color: var(--soft) }
+.check input { width: 18px; height: 18px; flex: none; accent-color: var(--link) }
+.error { color: var(--alert) }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; margin-block: 12px }
+figure { margin: 0 } figcaption { font-size: 14px; color: var(--soft) }
+img { display: block; max-width: 100%; border-radius: 8px; border: 1px solid var(--line) }
+
+.item { display: flex; flex-wrap: wrap; gap: 2px 12px; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); padding-block: 10px; font-size: 15px }
+.item > div { flex: 1 1 240px; overflow-wrap: anywhere } .item small { display: block }
+.over { color: var(--alert) }
+summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--soft) }
+.stage > h3 { font-size: 15px; padding-block: 18px 6px } .stage > h3 span { color: var(--soft); font-weight: 400 }
+.columns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 1fr); gap: 16px; overflow-x: auto; padding-bottom: 8px }
+.columns .stage { background: var(--fill); border-radius: 12px; padding: 0 14px 6px }
+.numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px 24px; border-block: 1px solid var(--line); padding-block: 14px }
+.numbers b { display: block; font: 700 30px/1.15 "Inter Tight", Inter, system-ui, sans-serif }
+.numbers span { font-size: 14px }
+.scroll { overflow-x: auto }
+table { width: 100%; border-collapse: collapse; font-size: 15px }
+th { text-align: start; font-weight: 500; font-size: 14px; color: var(--soft) } td, th { padding: 8px 16px 8px 0; border-bottom: 1px solid var(--line); vertical-align: top }
+
+.bars { display: flex; height: 150px; padding-top: 22px; border-bottom: 1px solid var(--line) }
+.bars > div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; font-size: 13px; color: var(--soft) }
+.bars span { width: min(26px, 100% - 4px); display: flex; flex-direction: column; gap: 2px; border-radius: 4px 4px 0 0; overflow: hidden }
+.bars i, .key i { background: var(--c); forced-color-adjust: none } .bars i { flex: 1 0 0 }
+.bars > div:not(.on, .tag) b { visibility: hidden } .bars b { font-weight: 400; line-height: 20px } .bars .on b { color: var(--ink); font-weight: 600 }
+.ends { display: flex; justify-content: space-between; font-size: 13px; color: var(--soft); margin-top: 4px }
+.key { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 14px; color: var(--soft); margin-top: 6px }
+.key i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-inline-end: 6px }
+</style>
+</head>
+<body>
+<header>
+  <p id="name"></p>
+  <h1 id="title">Loading…</h1>
+  <p id="state" role="status"></p>
+</header>
+<main id="page">
+  <div id="top" class="zone"></div>
+  <div>
+    <div id="decisions"></div>
+    <section id="notes" hidden><h2>Notifications</h2><p class="about">For you to know. Nothing waits for an answer.</p><div></div></section>
+    <section id="sent" hidden><h2>Answered, not applied yet</h2><p class="about" id="wake"></p><div></div></section>
+    <details id="past" hidden><summary></summary><div></div></details>
+    <div id="main" class="zone"></div>
+  </div>
+  <div id="side" class="zone"></div>
+  <div id="bottom" class="zone"></div>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id);
+const S = {cards: new Map(), answers: new Map(), panels: new Map(), page: new Map(), loaded: new Set(), drafts: {}, errors: {}, busy: new Set(), waking: false};
+const drawn = new Map(); // card id → {el, sign}: a card is drawn again only when it changed, and never while someone types in it
+let db = null;
+
+// ---- small helpers. Text from the database is only ever set as text, never as markup.
+const h = (tag, props = {}, ...kids) => {
+  const el = Object.assign(document.createElement(tag), props);
+  el.append(...kids.flat(2).filter(kid => kid != null && kid !== false && kid !== ''));
+  return el;
+};
+const list = value => Array.isArray(value) ? value : [];
+const doc = id => S.page.get(id) ?? {};
+const inline = text => String(text ?? '').split(/(`[^`]+`)/).map(bit => /^`.+`$/.test(bit) ? h('code', {}, bit.slice(1, -1)) : bit);
+const rich = text => String(text ?? '').split(/\n\s*\n/).filter(Boolean).map(part => part.split('\n').every(line => line.startsWith('- '))
+  ? h('ul', {}, part.split('\n').map(line => h('li', {}, inline(line.slice(2))))) : h('p', {}, inline(part)));
+const link = (label, url) => /^https:\/\//.test(url ?? '') ? h('a', {href: url, target: '_blank', rel: 'noopener'}, String(label)) : h('span', {}, String(label));
+const links = all => list(all).map(one => link(one.label, one.url));
+const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+const time = iso => Date.parse(iso) || 0;
+const when = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString([], {...(d.toDateString() === new Date().toDateString() ? {} : {month: 'short', day: 'numeric'}), hour: '2-digit', minute: '2-digit'}); };
+const since = iso => { const hours = (Date.now() - time(iso)) / 36e5; return !time(iso) ? '' : hours < 1 ? 'just now' : hours < 24 ? plural(Math.floor(hours), 'hour') : plural(Math.floor(hours / 24), 'day'); };
+
+// ---- cards and their answers
+const isNote = card => card.type === 'note';
+const answerOf = card => { const a = S.answers.get(card.id); return a && a.asked === card.askedAt ? a : null; }; // asked again: the old answer is void
+const picked = (card, a) => list(card.options).find(option => option.id === a.choice);
+const read = card => isNote(card) && !!answerOf(card) && !answerOf(card).note; // “OK” alone on a notification asks nothing of the factory
+const closed = card => card.status === 'done' || read(card);
+const waiting = () => [...S.cards.values()].filter(card => !closed(card) && !answerOf(card))
+  .sort((x, y) => isNote(x) - isNote(y) || (x.priority || 9) - (y.priority || 9) || (isNote(x) ? -1 : 1) * (time(x.askedAt) - time(y.askedAt)));
+const said = (card, a) => [picked(card, a)?.label, a.note && `“${a.note}”`, a.remember && 'remember it'].filter(Boolean).join(' · ') || 'Read.';
+// What the user typed, until it is sent. `draft` stays undefined until they edit the factory's. Asked again: start over.
+const draftOf = card => S.drafts[card.id]?.asked === card.askedAt ? S.drafts[card.id] : S.drafts[card.id] = {asked: card.askedAt, note: '', remember: false};
+
+async function write(card, change) {
+  if (S.busy.has(card.id)) return;
+  S.busy.add(card.id); delete S.errors[card.id]; render();
+  try { await change(db.doc('answers/' + card.id)); }
+  catch (e) { S.errors[card.id] = e?.code === 'invalid_argument' || e?.code === 'permission_denied' ? 'Not saved: only the owner of this page can answer.' : 'Not saved. Check your connection and try again.'; }
+  S.busy.delete(card.id); render();
+}
+async function answer(card, choice) {
+  const mine = draftOf(card), all = waiting(), next = all[all.findIndex(one => one.id === card.id) + 1];
+  await write(card, ref => ref.set({choice, note: mine.note.trim(), ...(card.draft != null && {draft: mine.draft ?? card.draft}), remember: !!(card.rule && mine.remember), asked: card.askedAt ?? '', at: new Date().toISOString()}));
+  if (S.errors[card.id]) return;
+  delete S.drafts[card.id];
+  drawn.get(next?.id)?.el.focus();
+  if (!read(card)) wake();
+}
+function reopen(card) {
+  const a = answerOf(card);
+  S.drafts[card.id] = {asked: card.askedAt, note: a.note ?? '', draft: a.draft, remember: !!a.remember};
+  write(card, ref => ref.delete()).then(() => drawn.get(card.id)?.el.focus());
+}
+
+function drawCard(card) {
+  const mine = draftOf(card), busy = S.busy.has(card.id), note = isNote(card), options = note ? [] : list(card.options);
+  const send = h('button', {type: 'button', disabled: busy || !(note || mine.note.trim()), onclick: () => answer(card, note ? 'ok' : null)}, note ? 'OK' : options.length ? 'Send only the note' : 'Send');
+  const field = h('textarea', {id: 'note-' + card.id, rows: 2, value: mine.note, ariaLabel: note ? 'Feedback' : 'Note', placeholder: note ? 'Feedback, if you have any' : options.length ? 'Add a detail, then pick an option. Or send only the note.' : 'Your answer',
+    oninput: () => { mine.note = field.value; send.disabled = !(note || mine.note.trim()); }});
+  const pad = h('div', {hidden: !(note || mine.note || mine.open || !options.length)}, field, h('div', {className: 'row'}, send));
+  const open = () => { mine.open = true; pad.hidden = false; more.hidden = true; field.focus(); };
+  const more = h('button', {type: 'button', className: 'plain', hidden: !pad.hidden, onclick: open}, 'Add a note');
+  const pick = option => { // “Change it” says nothing without a note
+    if (!option.needsNote || mine.note.trim()) return answer(card, option.id);
+    field.placeholder = `Say more, then pick “${option.label}” again.`; open();
+  };
+  const text = card.draft != null && h('textarea', {id: 'draft-' + card.id, value: mine.draft ?? card.draft, oninput: e => { mine.draft = e.target.value; }});
+  return h('article', {id: 'card-' + card.id, tabIndex: -1, className: note ? 'note' : ''},
+    h('div', {className: 'label'}, card.priority === 1 && [h('b', {}, 'Urgent'), ' · '], card.kind && [card.kind, ' · '], card.task && [link(card.task, card.url), ' '], card.question && inline(card.title), note && when(card.askedAt)),
+    h('h3', {}, inline(card.question ?? card.title ?? card.id)),
+    h('div', {}, rich(card.context)),
+    list(card.images).length > 0 && h('div', {className: 'shots'}, card.images.filter(image => /^\/_blob\/[\w.-]+$/.test(image.src)).map(image =>
+      h('figure', {}, h('a', {href: image.src, target: '_blank'}, h('img', {src: image.src, alt: image.caption ?? 'Screenshot', loading: 'lazy'})), h('figcaption', {}, image.caption ?? '')))),
+    list(card.links).length > 0 && h('p', {className: 'row'}, links(card.links)),
+    text && h('label', {className: 'draft'}, `${card.draftLabel ?? 'Draft'}: edit it before you pick`, text),
+    h('div', {className: 'options', hidden: !options.length}, options.map(option => h('button', {type: 'button', disabled: busy, className: option.recommended ? 'main' : '', onclick: () => pick(option)},
+      h('b', {}, inline(option.label)), option.recommended && ' · recommended', option.detail && h('span', {}, inline(option.detail))))),
+    card.rule && !note && h('label', {className: 'check'}, h('input', {type: 'checkbox', checked: mine.remember, onchange: e => { mine.remember = e.target.checked; }}), h('span', {}, 'Remember for next time: ', inline(card.rule))),
+    pad, more,
+    S.errors[card.id] && h('p', {className: 'error', role: 'alert'}, S.errors[card.id]));
+}
+function place(box, cards) {
+  const typing = document.activeElement?.tagName === 'TEXTAREA' ? document.activeElement : null;
+  cards.forEach((card, i) => {
+    const sign = JSON.stringify([card, S.busy.has(card.id), S.errors[card.id]]), old = drawn.get(card.id);
+    if (!old || (old.sign !== sign && !old.el.contains(typing))) {
+      const el = drawCard(card), focused = old?.el.contains(document.activeElement);
+      old?.el.replaceWith(el); drawn.set(card.id, {el, sign});
+      if (focused) el.focus({preventScroll: true});
+    }
+    const el = drawn.get(card.id).el;
+    if (box.children[i] !== el && !el.contains(typing)) box.insertBefore(el, box.children[i] ?? null);
+  });
+}
+
+// ---- waking the factory. An answer schedules its unscheduled task a moment ahead. Firing that task instead would start a new, empty session.
+const SOON = 30e3, SLOW = 5 * 60e3;
+const canWake = () => !!doc('status').wake && doc('status').state === 'running';
+const due = () => doc('wake').ok ? time(doc('wake').due) : 0;
+async function wake() {
+  if (S.waking || !canWake() || due() > Date.now()) return; // a run that is still ahead reads this answer too
+  const next = new Date(Date.now() + SOON).toISOString();
+  let code = '';
+  S.waking = true; render();
+  try {
+    const mcp = await window.claude.use('mcp');
+    await mcp.callTool('Claude Code Remote', 'update_trigger', {trigger_id: doc('status').wake, run_once_at: next, enabled: true});
+  } catch (e) { code = e?.code ?? String(e); }
+  const result = {at: new Date().toISOString(), due: next, ok: !code, code};
+  S.waking = false; S.page.set('wake', result); render();
+  setTimeout(render, SOON + SLOW);
+  db.doc('page/wake').set(result).catch(() => {}); // the factory reads why it failed
+}
+
+// ---- panels: the parts of the page that differ between factories
+const COLORS = ['--s0', '--s1', '--s2'];
+function chart({series, points}) {
+  points = list(points); series = list(series).slice(0, COLORS.length);
+  const total = point => list(point.values).reduce((sum, n) => sum + (Number(n) || 0), 0), most = Math.max(1, ...points.map(total)), key = h('p', {className: 'key'});
+  const show = at => {
+    [...bars.children].forEach((bar, i) => bar.classList.toggle('on', i === at));
+    key.replaceChildren(h('span', {}, `${points[at]?.label ?? ''}:`), ...series.map((name, i) => h('span', {}, h('i', {style: `--c:var(${COLORS[i]})`}), `${name} ${points[at]?.values[i] ?? 0}`)));
+  };
+  const bars = h('div', {className: 'bars', ariaHidden: 'true', onpointerleave: () => show(points.length - 1)}, points.map((point, at) => {
+    const bar = h('span', {}, series.map((_, i) => point.values[i] > 0 && h('i', {style: `flex-grow:${Number(point.values[i])};--c:var(${COLORS[i]})`})).reverse());
+    bar.style.height = total(point) / most * 100 + '%';
+    return h('div', {className: total(point) === most ? 'tag' : '', onpointerenter: () => show(at)}, h('b', {}, String(total(point))), bar);
+  }));
+  show(points.length - 1);
+  return [bars, h('div', {className: 'ends'}, h('span', {}, String(points[0]?.label ?? '')), h('span', {}, String(points.at(-1)?.label ?? ''))), key,
+    h('details', {}, h('summary', {}, 'Show the numbers'), table({columns: ['', ...series], rows: points.map(point => [point.label, ...list(point.values)])}))];
+}
+const cell = value => value && typeof value === 'object' ? link(value.text, value.url) : h('span', {}, inline(value));
+const table = ({columns, rows}) => h('div', {className: 'scroll'}, h('table', {},
+  h('thead', {}, h('tr', {}, list(columns).map(name => h('th', {scope: 'col'}, String(name))))), h('tbody', {}, list(rows).map(row => h('tr', {}, list(row).map(value => h('td', {}, cell(value))))))));
+const numbers = ({items}) => h('div', {className: 'numbers'}, list(items).map(item => h('div', {}, h('span', {}, item.name), h('b', {}, String(item.value ?? '–')), h('small', {}, item.url ? link(item.detail ?? 'Open', item.url) : item.detail))));
+const words = () => { const own = doc('config').task ?? {}; return [own.one ?? 'task', own.many ?? (own.one ?? 'task') + 's']; };
+
+function board({view}) {
+  const {stages, tasks, moreNew} = doc('board'), asked = new Map([...S.cards.values()].filter(card => card.task && !isNote(card) && !closed(card)).map(card => [card.task, card]));
+  const row = task => {
+    const card = asked.get(task.id), aged = since(task.since);
+    return h('div', {className: 'item'}, h('div', {}, link(task.id, task.url), ' ', inline(task.title),
+      card ? h('small', {}, answerOf(card) ? 'Your answer is being applied' : h('a', {href: '#card-' + card.id, onclick: e => { e.preventDefault(); const el = drawn.get(card.id)?.el; el?.scrollIntoView({block: 'start'}); el?.focus({preventScroll: true}); }}, 'Go to the card')) : task.what && h('small', {}, inline(task.what)),
+      h('small', {className: task.over ? 'over' : ''}, [aged && aged + (task.over ? ', longer than usual' : '')], links(task.links).map(one => [' ', one]))));
+  };
+  const order = list(stages), queue = order.filter(stage => stage.by === 'queue'), flow = order.filter(stage => stage.by !== 'queue');
+  const groups = (view === 'columns' ? order : [...flow, ...queue.reverse()]).map(stage => [stage, list(tasks).filter(task => task.stage === stage.id)]);
+  return h('div', {className: view === 'columns' ? 'columns' : ''}, groups.filter(([, rows]) => view === 'columns' || rows.length).map(([stage, rows]) =>
+    h('div', {className: 'stage'}, h('h3', {}, stage.label, ' ', h('span', {}, String(rows.length + (stage.id === 'new' ? moreNew || 0 : 0)))), rows.map(row))));
+}
+function finished() {
+  const all = list(doc('board').closed), day = d => d.toDateString();
+  const days = [...Array(14)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - 13 + i); return d; });
+  const points = days.map((d, i) => ({label: i === 13 ? 'Today' : d.toLocaleDateString([], {month: 'short', day: 'numeric'}),
+    values: ['done', 'skipped'].map(result => all.filter(task => task.result === result && day(new Date(task.at)) === day(d)).length)}));
+  return [all.length > 0 && chart({series: ['Done', 'Skipped'], points}), all.slice(0, 8).map(task => h('div', {className: 'item'}, h('div', {}, link(task.id, task.url), ' ', inline(task.title), h('small', {}, `${task.result === 'skipped' ? 'Skipped' : 'Done'} ${when(task.at)}`, task.why && [': ', inline(task.why)])))),
+    !all.length && h('p', {className: 'about'}, 'Nothing yet.')];
+}
+const TYPES = {board, finished, numbers, chart, table, text: ({body}) => h('div', {}, rich(body))};
+const BUILT = {board: () => { const open = list(doc('board').tasks).length + (doc('board').moreNew || 0), [one, many] = words(); return {title: many[0].toUpperCase() + many.slice(1), about: plural(open, one, many) + ' open', at: doc('board').at}; },
+  finished: () => ({title: 'Finished', about: 'The last 14 days', at: doc('board').at})};
+
+function drawPanels() {
+  const layout = list(doc('config').layout), base = layout.length ? layout : [{id: 'board', zone: 'side'}, {id: 'finished', zone: 'side'}];
+  const all = [...base, ...[...S.panels.keys()].filter(id => !base.some(part => part.id === id)).map(id => ({id, zone: 'side'}))]; // a panel without a place still shows
+  for (const zone of ['top', 'main', 'side', 'bottom']) {
+    const parts = all.filter(part => (['top', 'main', 'bottom'].includes(part.zone) ? part.zone : 'side') === zone);
+    const shown = parts.map(part => ({...BUILT[part.id]?.(), type: part.id, ...S.panels.get(part.id), ...part})).filter(part => BUILT[part.id] ? doc('board').stages : S.panels.has(part.id));
+    const sign = JSON.stringify([shown, zone, new Date().toDateString(), shown.some(part => BUILT[part.id]) && [S.page.get('board'), [...S.cards.values()], [...S.answers.values()], Math.floor(Date.now() / 36e5)]]);
+    if ($(zone).dataset.sign === sign) continue;
+    $(zone).dataset.sign = sign;
+    $(zone).replaceChildren(...shown.map(part => h('section', {id: 'panel-' + part.id}, h('h2', {}, inline(part.title ?? part.id)),
+      h('p', {className: 'about'}, [part.about, part.at && `as of ${when(part.at)}`].filter(Boolean).join(', ')),
+      TYPES[part.type]?.(part) ?? h('p', {className: 'error'}, `This page can’t show a panel of type “${part.type}”.`))));
+  }
+  $('page').classList.toggle('two', $('side').children.length > 0);
+}
+
+// ---- the page
+function drawState() {
+  const s = doc('status'), next = time(s.nextPass), session = s.session ? link('its session', s.session) : 'its session', at = next > Date.now() ? `, at ${when(s.nextPass)}` : '';
+  $('state').replaceChildren(...{
+    running: next && Date.now() - next > 36e5 ? [h('strong', {}, `It should have run at ${when(s.nextPass)} and didn’t.`), ' Open ', session, ' and say “make a pass”.']
+      : canWake() ? ['An answer reaches it within about two minutes. It works in ', session, '.'] : [`It reads your answers at its next pass${at}. It works in `, session, '.'],
+    limited: [`It waits for the usage limit to reset${at}, then goes on in `, session, '.'],
+    paused: ['It is paused, and reads your answers when you resume it in ', session, '.'],
+    stopped: ['It is stopped, and reads your answers when it starts again.'],
+  }[s.state] ?? ['It has not run yet.']);
+}
+function drawSent() {
+  const sent = [...S.cards.values()].filter(card => !closed(card) && answerOf(card)), unread = sent.some(card => time(answerOf(card).at) > time(doc('status').read));
+  $('sent').hidden = !sent.length;
+  const again = h('button', {type: 'button', onclick: wake}, 'Wake it now');
+  $('wake').replaceChildren(...(!unread ? ['The factory has read them.'] : S.waking ? ['Saved. Waking the factory…'] : !canWake() ? ['Saved.']
+    : due() + SLOW > Date.now() ? ['Saved. The factory reads them within about two minutes.'] : ['Saved, but not read yet. ', again]));
+  $('sent').lastElementChild.replaceChildren(...sent.map(card => h('div', {className: 'item'}, h('div', {}, card.task && [link(card.task, card.url), ' '], inline(card.title ?? card.id), h('small', {}, said(card, answerOf(card)))),
+    h('button', {type: 'button', disabled: S.busy.has(card.id), onclick: () => reopen(card)}, 'Change'))));
+  const past = [...S.cards.values()].filter(closed), end = card => time(card.doneAt ?? answerOf(card)?.at);
+  $('past').hidden = !past.length;
+  $('past').firstElementChild.textContent = `Earlier cards (${past.length})`;
+  $('past').lastElementChild.replaceChildren(...past.sort((x, y) => end(y) - end(x)).slice(0, 50).map(card => h('div', {className: 'item'},
+    h('div', {}, card.task && [link(card.task, card.url), ' '], inline(card.title ?? card.id), h('small', {}, card.result ? inline(card.result) : answerOf(card) ? said(card, answerOf(card)) : '')),
+    card.status !== 'done' && h('button', {type: 'button', disabled: S.busy.has(card.id), onclick: () => reopen(card)}, 'Undo'))));
+}
+function render() {
+  if (!['cards', 'answers', 'page'].every(name => S.loaded.has(name))) return;
+  const all = waiting(), asks = all.filter(card => !isNote(card)), notes = all.filter(isNote), name = doc('config').title ?? 'Factory';
+  $('name').textContent = name;
+  $('title').textContent = asks.length ? `${plural(asks.length, 'decision')} ${asks.length === 1 ? 'waits' : 'wait'} for you` : notes.length ? `${plural(notes.length, 'notification')} for you` : 'Nothing waits for you';
+  document.title = asks.length ? `(${asks.length}) ${name}` : name;
+  for (const [id, {el}] of drawn) if (!all.some(card => card.id === id)) { el.remove(); drawn.delete(id); }
+  place($('decisions'), asks); place($('notes').lastElementChild, notes);
+  $('notes').hidden = !notes.length;
+  drawState(); drawSent(); drawPanels();
+}
+document.addEventListener('focusout', () => setTimeout(render)); // what changed while someone typed
+
+async function start(kept) {
+  Object.assign(S.drafts, kept?.drafts);
+  const slow = setTimeout(() => { $('state').textContent = 'This takes long. Still trying…'; }, 10e3);
+  const fail = text => { clearTimeout(slow); $('title').textContent = 'Not connected'; $('state').textContent = text; };
+  db = await window.claude?.use('db') ?? null;
+  if (!db) return fail('The factory’s data can’t load here. Open this page on claude.ai, signed in as its owner.');
+  for (const name of ['cards', 'answers', 'panels', 'page']) db.collection(name).onSnapshot(snap => {
+    S[name].clear(); for (const one of snap.docs) S[name].set(one.id, {...one.data(), id: one.id});
+    if (!snap.metadata.fromCache || snap.docs.length) S.loaded.add(name);
+    if (S.loaded.size > 2) clearTimeout(slow);
+    render();
+  }, () => fail('The connection was lost. Reload the page to go on.'));
+  setInterval(render, 60e3);
+}
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({drafts: S.drafts}));
+hot?.ready ? hot.ready(start) : start(hot?.data);
+}
+</script>
+</body>
+</html>

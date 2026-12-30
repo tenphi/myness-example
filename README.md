@@ -10,7 +10,7 @@ Your harness is a git repository you own. Agents read it in every session and im
 | --- | --- |
 | [`harness/plugin.json`](harness/plugin.json) | The manifest: the harness's name (`my`), its scripts, its notes, and its project entries |
 | [`harness/dev.harnesspm/rules/`](harness/dev.harnesspm/rules) | Rules for every repository: `workflow` (always on, a sample of habits worth writing down) and `store` (on demand) |
-| [`harness/skills/`](harness/skills) | Skills for every repository: `my-handoff` saves where a task stands under an ID, so another session on any machine continues it with `my-takeover`; `my-improve` turns feedback into a change to this harness, and `my-skill` adds or changes a skill; `my-sync-upstream` brings what is new in this starter into your copy |
+| [`harness/skills/`](harness/skills) | Skills for every repository: `my-handoff` saves where a task stands under an ID, so another session on any machine continues it with `my-takeover`; `my-improve` turns feedback into a change to this harness, and `my-skill` adds or changes a skill; `my-sync-upstream` brings what is new in this starter into your copy; `my-create-factory` makes a factory, a skill that runs one long-lived session over a queue of tasks |
 | [`harness/dev.harnesspm/scripts/`](harness/dev.harnesspm/scripts) | `store`: a durable keyed store on the `state` branch, with history, diffs and locks (`npx -y @harnesspm/cli run my:store -- --help`) |
 | [`harness/notes/`](harness/notes) | Notes agents read on demand: your repositories, cloud sessions |
 | [`harness/projects/example-app/`](harness/projects/example-app) | A project entry: rules for one repository only, matched by its `origin` remote |
@@ -46,6 +46,17 @@ For an environment without that line, the [`load-harness`](bootstrap/load-harnes
 Tell an agent what it should do differently, in any session. The always-on rule sends it to the [`my-improve`](harness/skills/my-improve/SKILL.md) skill: it edits this repository, checks it with `npx -y @harnesspm/cli check harness`, and pushes to `main`. To add or change a skill, say so: [`my-skill`](harness/skills/my-skill/SKILL.md) adds the steps particular to skills. `npx -y @harnesspm/cli update` brings the change to a machine; the next session start does it by itself.
 
 To add a unit by hand, start from a template: `npx -y @harnesspm/cli new rule|skill|script|hook|agent|mcp <name>`.
+
+## Make a factory
+
+A **factory** is one long-lived session that keeps looking for tasks of one kind and moves each one to done, through your own workflow. A task is anything with an ID: a pull request to review, a ticket in Linear, Asana or GitHub, a message to answer. Say "create a factory that reviews my PRs", and the [`my-create-factory`](harness/skills/my-create-factory/SKILL.md) skill looks at the real work, asks you once for what only you can decide, and writes the factory as a skill of your harness. Then "start the Review factory" in a new session runs it.
+
+- **Your workflow:** your steps become its stages. It knows what each task waits for, and notices when one is late, changed or gone.
+- **Your dashboard:** a private page with decision cards, which you answer in a tap, and notifications. Around them are the panels you ask for: the tasks by stage, numbers, charts, tables, a summary.
+- **Your limits:** you say what it does alone, what it asks first and what it never does. It starts careful, and asks less as you let it remember your answers.
+- **It keeps going:** a schedule wakes it, or it times itself. Your answers, its child sessions and PR activity wake it in between. Its state is in the store, so another session can take it over at any time.
+
+It works best as a Claude Code cloud session, which runs while your computer sleeps. Three examples, for reviews, tickets and messages: [`examples.md`](harness/skills/my-create-factory/references/examples.md).
 
 ## Stay up to date
 
