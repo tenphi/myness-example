@@ -110,6 +110,30 @@ class StoreTests(unittest.TestCase):
         self.assertIn('released', self.ok(self.run_store('a', 'unlock', 'queue', session='s1')))
         self.ok(self.run_store('b', 'lock', 'queue'))
 
+    def test_a_session_keeps_and_renews_its_lock_after_its_container_was_replaced(self):
+        # A long-running session's new container has no token file, only the same session id.
+        self.ok(self.run_store('a', 'lock', 'queue', '--hours', '1', session='s1'))
+        self.ok(self.run_store('b', 'put', 'queue', 'k', stdin='x', session='s1'))
+        before = json.loads(git(self.remote, 'show', 'state:queue/.lock.json'))['expiresAt']
+        self.ok(self.run_store('b', 'lock', 'queue', '--hours', '30', session='s1'))
+        self.assertGreater(json.loads(git(self.remote, 'show', 'state:queue/.lock.json'))['expiresAt'], before)
+        self.assertIn('released', self.ok(self.run_store('b', 'unlock', 'queue', session='s1')))
+
+    def test_a_stolen_lock_shuts_out_the_session_that_held_it(self):
+        self.ok(self.run_store('a', 'lock', 'queue', session='s1'))
+        self.assertEqual(self.run_store('b', 'lock', 'queue', session='s2').returncode, 75)
+        self.ok(self.run_store('b', 'lock', 'queue', '--steal', session='s2'))
+        self.assertEqual(self.run_store('a', 'put', 'queue', 'k', stdin='x', session='s1').returncode, 75)
+        self.assertEqual(self.run_store('a', 'lock', 'queue', session='s1').returncode, 75)
+
+    def test_push_refuses_a_folder_that_was_not_pulled(self):
+        self.ok(self.run_store('a', 'put', 'queue', 'config.json', stdin='{}'))
+        fresh = self.root / 'fresh'
+        for prepare in (lambda: None, fresh.mkdir, lambda: (fresh / 'one.json').write_text('{}')):
+            prepare()
+            self.assertNotEqual(self.run_store('a', 'push', 'queue', str(fresh)).returncode, 0)
+        self.assertIn('config.json', self.ok(self.run_store('a', 'ls', 'queue')))
+
     def test_an_expired_lock_can_be_taken(self):
         self.ok(self.run_store('a', 'lock', 'queue', '--hours', '-1'))
         self.ok(self.run_store('b', 'lock', 'queue'))

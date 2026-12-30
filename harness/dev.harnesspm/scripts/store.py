@@ -8,8 +8,8 @@
     store.py history <ns> <key> [-n 20]         versions of a key, newest first
     store.py diff <ns> <key> [--from 1] [--to 0]   compare two versions (JSON is normalized first)
     store.py pull <ns> <dir>                    mirror a namespace into a local folder
-    store.py push <ns> <dir> [-m MSG] [--release] [--require-lock]   mirror a folder back, in one commit
-    store.py lock <ns> [--hours 3]              take a namespace's lock (exit 75 while another session holds it)
+    store.py push <ns> <dir> [-m MSG] [--release] [--require-lock]   mirror a pulled folder back, in one commit
+    store.py lock <ns> [--hours 3] [--steal]    take or renew a namespace's lock (exit 75 while another session holds it)
     store.py unlock <ns>                        release it
     store.py status [<ns>]                      branch tip, namespaces, locks
 
@@ -18,7 +18,9 @@ path inside it (`runs/2026-11-26.json`); a key ending in `.json` must hold valid
 STORE_MAX_BYTES (1 MB). Every write is a commit, so history and diffs come from git. Writers win per key: a
 rejected push re-reads the tip and replays only this write's keys, so writers of different keys never
 conflict. A namespace that needs one writer at a time takes the lock; writes to a namespace locked by another
-session are refused. The lock token is kept per session (CLAUDE_CODE_SESSION_ID or the cloud session id).
+session are refused. A lock belongs to its session (the cloud session id or CLAUDE_CODE_SESSION_ID), so a cloud
+session whose container was replaced still holds it; without a session id, to the machine that has its token.
+`lock` by the holder renews it. `--steal` takes a live lock from another session: only when the user says so.
 
 The harness's name is read from harness/plugin.json, so a renamed harness needs no change here.
 
@@ -234,6 +236,8 @@ class Store:
 
     def holds(self, ns):
         lock = self.lock_info(ns)
+        if lock and session_id() and lock.get('session') == session_id():
+            return True
         token = self.token_file(ns).read_text().strip() if self.token_file(ns).exists() else None
         return bool(lock and token and lock.get('token') == token)
 
@@ -244,7 +248,7 @@ class Store:
                          f'until {lock.get("expiresAt")}')
 
     # --- writing ---------------------------------------------------------------------------------
-    def write(self, ns, changes, message, lock_change=None, hours=3.0, require_lock=False, attempts=5):
+    def write(self, ns, changes, message, lock_change=None, hours=3.0, require_lock=False, attempts=5, steal=False):
         """Apply {key: bytes | None} on the remote tip in one commit; `changes` may be a function of the
         store, re-evaluated after each re-read. lock_change: 'take', 'release' or None."""
         check_ns(ns)
@@ -253,7 +257,8 @@ class Store:
             if require_lock and not self.holds(ns):
                 raise StoreError(f'this session does not hold the {ns} lock (it expired and was taken, or '
                                  '`lock` never ran); nothing was written')
-            self.check_lock(ns)
+            if not steal:
+                self.check_lock(ns)
             current = changes(self) if callable(changes) else changes
             token = secrets.token_hex(8) if lock_change == 'take' else None
             outcome = self._attempt(ns, current, message, lock_change, token, hours)
@@ -283,7 +288,7 @@ class Store:
             now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
             root.mkdir(parents=True, exist_ok=True)
             (root / LOCK).write_text(json.dumps({
-                'holder': holder(), 'token': token, 'startedAt': now.isoformat(),
+                'holder': holder(), 'session': session_id(), 'token': token, 'startedAt': now.isoformat(),
                 'expiresAt': (now + dt.timedelta(hours=hours)).isoformat()}, indent=2) + '\n')
         elif lock_change == 'release':
             (root / LOCK).unlink(missing_ok=True)
@@ -306,8 +311,9 @@ class Store:
     def rm(self, ns, key, message=None):
         return self.write(ns, {check_key(key): None}, message or f'rm {key}')
 
-    def lock(self, ns, hours=3.0):
-        return self.write(ns, {}, f'lock ({holder()})', lock_change='take', hours=hours)
+    def lock(self, ns, hours=3.0, steal=False):
+        return self.write(ns, {}, f'{"steal the " if steal else ""}lock ({holder()})', lock_change='take',
+                          hours=hours, steal=steal)
 
     def unlock(self, ns):
         self.sync()
@@ -325,13 +331,23 @@ class Store:
 
     def push_dir(self, ns, folder, message, release=False, require_lock=False):
         folder = Path(folder)
+        if not folder.is_dir():
+            raise StoreError(f'no folder {folder}')
+        self.sync()
+        marker = folder / MARKER
+        if self.keys(ns) and not (marker.exists() and marker.read_text().strip() == ns):
+            # Mirroring back a folder that never held the namespace would delete every key it lacks.
+            raise StoreError(f'{folder} was not pulled from {ns}, which has data: `pull {ns} <dir>` first, then '
+                             'change that folder and push it (or `put` one key); nothing was written')
         wanted = {}
         for path in folder.rglob('*'):
             rel = path.relative_to(folder)
             if path.is_file() and not any(part.startswith('.') for part in rel.parts):
                 wanted[check_key(rel.as_posix())] = path.read_bytes()
-        return self.write(ns, self.mirror_changes(ns, wanted), message,
-                          lock_change='release' if release else None, require_lock=require_lock or release)
+        pushed = self.write(ns, self.mirror_changes(ns, wanted), message,
+                            lock_change='release' if release else None, require_lock=require_lock or release)
+        marker.write_text(ns + '\n')  # from here on it holds the whole namespace
+        return pushed
 
     def pull_dir(self, ns, folder):
         self.sync()
@@ -376,6 +392,7 @@ def main(argv=None):
     p = sub.add_parser('push'); p.add_argument('ns'); p.add_argument('dir'); p.add_argument('-m', '--message', default='push')
     p.add_argument('--release', action='store_true'); p.add_argument('--require-lock', action='store_true')
     p = sub.add_parser('lock'); p.add_argument('ns'); p.add_argument('--hours', type=float, default=3.0)
+    p.add_argument('--steal', action='store_true')
     p = sub.add_parser('unlock'); p.add_argument('ns')
     p = sub.add_parser('status'); p.add_argument('ns', nargs='?')
     args = parser.parse_args(argv)
@@ -409,7 +426,7 @@ def main(argv=None):
             pushed = store.push_dir(args.ns, args.dir, args.message, args.release, args.require_lock)
             print('STORE=' + ('pushed' if pushed else 'unchanged'))
         elif c == 'lock':
-            store.lock(args.ns, args.hours)
+            store.lock(args.ns, args.hours, args.steal)
             print(f'LOCK=held by {holder()} for {args.hours}h')
         elif c == 'unlock':
             print('LOCK=' + ('released' if store.unlock(args.ns) else 'not held by this session'))
