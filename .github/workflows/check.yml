@@ -22,7 +22,11 @@ jobs:
       - name: Test the scripts
         run: python3 -m unittest discover -s tests -v
       - name: Test the skills' scripts
+        # The dashboard's test drives the runner's own Chrome.
+        env:
+          NODE_PATH: /tmp/playwright/node_modules
         run: |
+          npm install --silent --prefix /tmp/playwright playwright-core
           for tests in harness/skills/*/tests harness/projects/*/skills/*/tests; do
             if [ -d "$tests" ]; then python3 -m unittest discover -s "$tests" -v || exit 1; fi
           done

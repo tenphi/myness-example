@@ -2,12 +2,14 @@
 name: my-handoff
 description: Hand off the current task or project to another session, on any machine. Saves what that session needs to continue (goal, decisions, state, next steps) as a note under a short ID, and the `my-takeover` skill reads it. Takes an ID, or makes one. Use when the user says "hand off", "handoff", "hand this over", "continue this in another session", "save where we are" or "continue later", or when a session must stop with work left.
 metadata:
-  version: "2.0.0"
+  version: "2.1.0"
 ---
 
 # Handoff
 
 A handoff lets another session continue this task without this conversation: on another machine, in a new cloud container, or later. It is a note in the store (`my:store`, namespace `handoff`, key `<id>.md`), which any session with this harness can read. The `my-takeover` skill continues from it. Read `my:rules/store` once if you have not, and run store commands as `npx -y @harnesspm/cli run my:store -- <command> …`.
+
+**A factory** (a session that runs a `my-<name>-factory` skill) hands over through its own skill instead: its state is in the store already, so follow *hand over* in `references/running.md` of the `my-create-factory` skill, and skip the steps below. A separate task that this session also did still gets its own note.
 
 The next session knows only the note and what it can reach: pushed branches, PRs, issues, links. The rest of this conversation is lost, so write for an agent that has never seen it.
 
